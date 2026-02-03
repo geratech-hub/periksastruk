@@ -194,7 +194,7 @@ def get_system_prompt(tax_rate, service_rate, current_date_str):
     """
 
 # --- 5. Main App ---
-st.title("📊 Periksastruk Pro (Excel Support)")
+st.title("📊 Aplikasi Periksa struk")
 st.caption("Generate Laporan PDF, Word, dan Rekap Excel Otomatis")
 
 if 'audit_results' not in st.session_state:
@@ -277,4 +277,5 @@ if api_key:
 
 elif not api_key:
     st.warning("Masukkan API Key dulu.")
+
 
