@@ -14,7 +14,7 @@ import os
 import re # Untuk regex parsing
 
 # --- 1. Konfigurasi Halaman ---
-st.set_page_config(page_title="Periksastruk Pro + Excel", page_icon="📊", layout="wide")
+st.set_page_config(page_title="Aplikasi Periksa struk ", page_icon="📊", layout="wide")
 
 st.markdown("""
 <style>
@@ -277,3 +277,4 @@ if api_key:
 
 elif not api_key:
     st.warning("Masukkan API Key dulu.")
+
