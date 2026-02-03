@@ -5,9 +5,11 @@ from fpdf import FPDF
 from docx import Document
 import io
 import fitz  # PyMuPDF
+import datetime 
 
 # --- 1. Konfigurasi Halaman ---
-st.set_page_config(page_title="Audit Forensik Adaptif", page_icon="🕵️‍♂️", layout="wide")
+# NAMA TAB BROWSER DIGANTI JADI 'PERIKSASTRUK'
+st.set_page_config(page_title="Periksastruk", page_icon="🧾", layout="wide")
 
 st.markdown("""
 <style>
@@ -24,11 +26,10 @@ st.markdown("""
         background-color: #fffbf0; padding: 25px; border-radius: 12px;
         border: 1px solid #ffeeba; border-left: 5px solid #ffc107; margin-bottom: 20px;
     }
-    h3 { color: #2c3e50; }
 </style>
 """, unsafe_allow_html=True)
 
-# --- 2. Fungsi Helper (Image, PDF, Export) ---
+# --- 2. Fungsi Helper ---
 def load_image_from_file(uploaded_file):
     if uploaded_file.type == "application/pdf":
         doc = fitz.open(stream=uploaded_file.read(), filetype="pdf")
@@ -48,7 +49,7 @@ def create_pdf(report_text):
 
 def create_docx(report_text):
     doc = Document()
-    doc.add_heading('Laporan Audit Forensik', 0)
+    doc.add_heading('Laporan Audit - Periksastruk', 0)
     doc.add_paragraph(report_text)
     buffer = io.BytesIO()
     doc.save(buffer)
@@ -57,91 +58,84 @@ def create_docx(report_text):
 
 # --- 3. Sidebar Konfigurasi ---
 with st.sidebar:
-    st.header("⚙️ Panel Auditor")
-    api_key = st.text_input("🔑 API Key:", value="PASTE_KODE_ALZA_ANDA_DISINI", type="password")
+    st.header("⚙️ Pengaturan")
+    api_key = st.text_input("🔑 API Key:", type="password")
     
     st.markdown("---")
-    st.subheader("🧮 Tarif Acuan (Jika Ada)")
-    st.info("Tarif ini HANYA dipakai jika di struk ditemukan komponen pajak/service.")
-    ref_tax_rate = st.number_input("Acuan PPN/VAT (%):", value=11.0, step=0.5)
-    ref_service_rate = st.number_input("Acuan Service Charge (%):", value=5.0, step=0.5)
+    st.subheader("🗓️ Sistem Waktu")
+    today_date = datetime.date.today().strftime("%d %B %Y")
+    st.success(f"Hari ini: **{today_date}**")
     
     st.markdown("---")
-    model_choice = st.selectbox("Model AI:", ["gemini-1.5-pro", "gemini-2.5-flash", "gemini-3-flash-preview", "gemini-3-pro-preview"])
-    st.caption("Gunakan **Gemini 1.5 Pro** untuk akurasi hitungan terbaik.")
+    st.subheader("🧮 Tarif Pajak")
+    ref_tax_rate = st.number_input("PPN (%):", value=11.0, step=0.5)
+    ref_service_rate = st.number_input("Service (%):", value=5.0, step=0.5)
+    
+    st.markdown("---")
+    model_choice = st.selectbox("Model AI:", ["gemini-1.5-pro", "gemini-2.5-flash"])
 
-# --- 4. System Prompt (LOGIKA ADAPTIF) ---
-def get_system_prompt(tax_rate, service_rate):
+# --- 4. System Prompt ---
+def get_system_prompt(tax_rate, service_rate, current_date_str):
     return f"""
-    ROLE: AUDITOR FORENSIK SENIOR (LOGIKA ADAPTIF).
-    TUGAS: Analisis struk untuk validitas, akurasi matematika, dan kewajaran lokasi.
+    ROLE: SISTEM PERIKSASTRUK (AUDITOR FORENSIK).
+    
+    TANGGAL HARI INI (REAL-TIME): {current_date_str}
+    Gunakan tanggal ini sebagai patokan kebenaran.
+    
+    TARIF ACUAN: PPN {tax_rate}%, Service {service_rate}%.
 
-    TARIF ACUAN (HANYA JIKA DITEMUKAN KOMPONENNYA):
-    - PPN/Tax Rate: {tax_rate}%
-    - Service Charge: {service_rate}%
+    TUGAS ANALISIS:
+    1. CEK KRONOLOGIS (WAKTU):
+       - Apakah tanggal di struk > {current_date_str}? Jika YA -> PALSU (Masa Depan).
+       - Apakah tanggal sangat lampau (>5 tahun)? -> Beri catatan.
 
-    PROSEDUR ANALISIS (STEP-BY-STEP):
+    2. CEK PAJAK & SERVICE:
+       - Jika ada kata "Pajak/PPN", hitung ulang pakai {tax_rate}%.
+       - Jika ada kata "Service", hitung ulang pakai {service_rate}%.
+       - Jika tidak ada komponen itu, jangan dipaksakan (kecuali Brand Besar).
 
-    1. 🔍 DETEKSI KOMPONEN BIAYA (Adaptive Check):
-       - Scan struk: Adakah kata "Pajak", "Tax", "PPN", "VAT", "PB1"? -> Simpan status: ADA_PAJAK / TIDAK_ADA.
-       - Scan struk: Adakah kata "Service", "Layanan", "SC"? -> Simpan status: ADA_SERVICE / TIDAK_ADA.
-
-    2. 🧮 VALIDASI MATEMATIKA (Sesuai Temuan):
-       - Hitung: (Harga Satuan x Qty) = Total Item.
-       - Tentukan Subtotal (Total sebelum pajak/service).
-       
-       [SKENARIO A: JIKA ADA PAJAK/SERVICE]
-       - Hitung ulang: Subtotal x {tax_rate/100} (atau tarif yg tertulis jika beda).
-       - Bandingkan dengan nominal pajak di struk. Toleransi selisih < Rp 200 (pembulatan).
-       - Jika selisih jauh -> STATUS: INVALID/SELISIH.
-       
-       [SKENARIO B: JIKA TIDAK ADA PAJAK/SERVICE]
-       - Pastikan Total Akhir = Sum of Items.
-       - JANGAN kenakan pajak otomatis. Anggap 0.
-       - PENGECUALIAN PENTING: Jika Toko adalah Franchise Besar (Starbucks, McD, KFC, Hypermart) TAPI tidak ada pajak -> STATUS: MENCURIGAKAN (Potensi Tax Evasion). Jika warung biasa, STATUS: WAJAR.
-
-    3. 📍 CEK LOKASI & FORENSIK:
-       - Apakah alamat toko logis?
-       - Adakah tanda editan digital (beda font, background aneh)?
+    3. CEK MATEMATIKA:
+       - Total Item = Harga x Qty.
+       - Grand Total = Subtotal + Pajak + Service.
 
     FORMAT OUTPUT (Markdown):
-    ### 🚨 STATUS AKHIR: [VALID / INVALID / MENCURIGAKAN]
+    ### 🧾 HASIL PERIKSASTRUK: [VALID / INVALID / MENCURIGAKAN]
     
-    **🏢 Deteksi Toko & Komponen:**
-    - Nama Toko: ...
-    - Kategori: [Franchise Besar / UMKM / Tidak Diketahui]
-    - **Komponen Pajak:** [Ditemukan / Tidak Ditemukan]
-    - **Komponen Service:** [Ditemukan / Tidak Ditemukan]
+    **📅 Cek Waktu:**
+    - Tanggal Struk: ...
+    - Status: [AMAN / ANOMALI MASA DEPAN]
 
-    **🧮 Audit Perhitungan (Adaptif):**
-    - Subtotal: Rp ...
-    - Service Charge: Rp ... [Sesuai Acuan / Tidak Ada / Selisih]
-    - PPN/Tax: Rp ... [Sesuai Acuan / Tidak Ada / Selisih]
-    - **Total Akhir Struk:** Rp ... 
-    - **Total Hitungan AI:** Rp ...
-    - **Kesimpulan Hitungan:** [MATCH / MISMATCH]
+    **🏢 Toko & Biaya:**
+    - Nama Toko: ...
+    - Komponen Pajak: [Ada/Tidak]
+
+    **🧮 Hitungan:**
+    - Total di Struk: Rp ...
+    - Hitungan Sistem: Rp ...
+    - **Status:** [COCOK / SELISIH]
 
     **🚩 Catatan Forensik:**
-    - [Tulis temuan jika ada anomali font, editan, atau lokasi fiktif]
+    - [Tulis temuan...]
     """
 
 # --- 5. Aplikasi Utama ---
-st.title("🕵️‍♂️ Audit Forensik Adaptif")
-st.markdown("Sistem mendeteksi otomatis apakah struk menggunakan pajak/service charge atau tidak.")
+# JUDUL DI LAYAR UTAMA DIGANTI
+st.title("🕵️‍♂️ Periksastruk")
+st.caption(f"Sistem Audit Dokumen & Struk Digital | Terkalibrasi per: {today_date}")
 
 if api_key:
     genai.configure(api_key=api_key)
     
     with st.container():
         st.markdown('<div class="css-card">', unsafe_allow_html=True)
-        uploaded_files = st.file_uploader("📂 Upload Bukti Transaksi", 
+        uploaded_files = st.file_uploader("📂 Upload Struk/Dokumen", 
                                         type=["jpg", "png", "jpeg", "pdf"], 
                                         accept_multiple_files=True)
         st.markdown('</div>', unsafe_allow_html=True)
 
-    if uploaded_files and st.button("🚀 Mulai Audit Otomatis"):
+    if uploaded_files and st.button("🚀 Periksa Sekarang"):
         full_report = ""
-        prompt = get_system_prompt(ref_tax_rate, ref_service_rate)
+        prompt = get_system_prompt(ref_tax_rate, ref_service_rate, today_date)
         model = genai.GenerativeModel(model_choice, system_instruction=prompt)
 
         for uploaded_file in uploaded_files:
@@ -154,31 +148,30 @@ if api_key:
                     st.image(image, caption=uploaded_file.name, use_container_width=True)
                 
                 with c2:
-                    with st.spinner(f"Sedang menganalisis struktur biaya {uploaded_file.name}..."):
+                    with st.spinner(f"Sedang memeriksa {uploaded_file.name}..."):
                         response = model.generate_content(image)
                         res_text = response.text
                         
-                        # Logic pewarnaan kartu
-                        if "INVALID" in res_text or "SELISIH" in res_text or "PALSU" in res_text:
-                            style_class = "css-card-danger" # Merah (Bahaya)
-                        elif "MENCURIGAKAN" in res_text:
-                            style_class = "css-card-warning" # Kuning (Peringatan)
+                        if "INVALID" in res_text or "ANOMALI" in res_text or "PALSU" in res_text:
+                            style_class = "css-card-danger"
+                        elif "MENCURIGAKAN" in res_text or "SELISIH" in res_text:
+                            style_class = "css-card-warning"
                         else:
-                            style_class = "css-card" # Putih (Aman)
+                            style_class = "css-card"
                         
                         st.markdown(f'<div class="{style_class}">{res_text}</div>', unsafe_allow_html=True)
                         full_report += f"FILE: {uploaded_file.name}\n{res_text}\n{'='*30}\n"
             
             except Exception as e:
-                st.error(f"Error pada file {uploaded_file.name}: {e}")
+                st.error(f"Error: {e}")
 
-        # Download Section
-        st.success("Analisis Selesai.")
+        # Download
+        st.success("Pemeriksaan Selesai.")
         col_d1, col_d2 = st.columns(2)
         with col_d1:
-            st.download_button("📥 Unduh PDF", create_pdf(full_report), "Laporan_Audit.pdf", "application/pdf", use_container_width=True)
+            st.download_button("📥 Unduh PDF", create_pdf(full_report), "Hasil_Periksastruk.pdf", "application/pdf", use_container_width=True)
         with col_d2:
-            st.download_button("📥 Unduh Word", create_docx(full_report), "Laporan_Audit.docx", "application/vnd", use_container_width=True)
+            st.download_button("📥 Unduh Word", create_docx(full_report), "Hasil_Periksastruk.docx", "application/vnd", use_container_width=True)
 
 elif not api_key:
-    st.warning("Silakan masukkan API Key di sidebar sebelah kiri.")
+    st.warning("Silakan masukkan API Key untuk memulai pemeriksaan.")
