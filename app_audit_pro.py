@@ -72,7 +72,7 @@ with st.sidebar:
     ref_service_rate = st.number_input("Service (%):", value=5.0, step=0.5)
     
     st.markdown("---")
-    model_choice = st.selectbox("Model AI:", ["gemini-1.5-pro", "gemini-2.5-flash"])
+    model_choice = st.selectbox("Model AI:", ["gemini-1.5-pro", "gemini-2.5-flash", "gemini-3-flash-preview", "gemini-3-pro-preview"])
 
 # --- 4. System Prompt ---
 def get_system_prompt(tax_rate, service_rate, current_date_str):
@@ -99,7 +99,7 @@ def get_system_prompt(tax_rate, service_rate, current_date_str):
        - Grand Total = Subtotal + Pajak + Service.
 
     FORMAT OUTPUT (Markdown):
-    ### 🧾 HASIL PERIKSASTRUK: [VALID / INVALID / MENCURIGAKAN]
+    ### 🧾 HASIL PERIKSA STRUK: [VALID / INVALID / MENCURIGAKAN]
     
     **📅 Cek Waktu:**
     - Tanggal Struk: ...
@@ -115,12 +115,12 @@ def get_system_prompt(tax_rate, service_rate, current_date_str):
     - **Status:** [COCOK / SELISIH]
 
     **🚩 Catatan Forensik:**
-    - [Tulis temuan...]
+    - [Tulis temuan yang detail dan kompleks sebanyak-banyaknya...]
     """
 
 # --- 5. Aplikasi Utama ---
 # JUDUL DI LAYAR UTAMA DIGANTI
-st.title("🕵️‍♂️ Periksastruk")
+st.title("🕵️‍♂️ Aplikasi Periksa Struk")
 st.caption(f"Sistem Audit Dokumen & Struk Digital | Terkalibrasi per: {today_date}")
 
 if api_key:
